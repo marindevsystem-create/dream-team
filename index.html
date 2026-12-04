@@ -109,6 +109,9 @@ tr.click:hover td{background:var(--bg3)}
 .actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:20px;flex-wrap:wrap}
 .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;z-index:60;max-width:90vw}
 @media(max-width:600px){.fields{grid-template-columns:1fr}.nav{padding:12px 16px;height:auto}main{padding:20px 16px 48px}}
+.pill{background:rgba(239,68,68,.15);color:#f87171;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
+.chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);padding:0 8px;white-space:nowrap}
+.toolbar select{min-width:160px}
 </style>
 </head>
 <body>
@@ -133,9 +136,10 @@ tr.click:hover td{background:var(--bg3)}
       <span class="nav-title">DREAM TEAM</span>
     </div>
     <div class="nav-right">
+      <span class="pill" id="late-badge" hidden></span>
       <span class="who" id="who"></span>
       <button class="btn sm" data-action="members">Equipo</button>
-      <button class="btn sm" data-action="export">Exportar</button>
+      <button class="btn sm" data-action="export">Exportar CSV</button>
       <button class="btn sm" data-action="sign-out">Salir</button>
     </div>
   </nav>
@@ -182,7 +186,7 @@ const PRIO = {alta:'Alta', media:'Media', baja:'Baja'};
 const MIN_PASSWORD = 8;
 let sb = null;
 let S = {me:'', myEmail:'', members:[], tasks:[]};
-const ui = {tab:'board', scope:'all', q:''};
+const ui = {tab:'board', scope:'all', q:'', prio:'', onlyLate:false};
 
 /* ---------- utilidades ---------- */
 const dayStr = (off=0) => { const d = new Date(); d.setDate(d.getDate()+off); return d.toISOString().slice(0,10); };
@@ -217,6 +221,8 @@ function scopeTasks(){
   if (ui.scope === 'mine') l = l.filter(t => t.assigneeId === S.me);
   else if (ui.scope === 'team'){ const ids = teamIds(S.me); l = l.filter(t => ids.has(t.assigneeId)); }
   else if (ui.scope === 'delegated') l = l.filter(t => t.creatorId === S.me);
+  if (ui.prio) l = l.filter(t => t.priority === ui.prio);
+  if (ui.onlyLate) l = l.filter(overdue);
   if (ui.q){
     const q = ui.q.toLowerCase();
     l = l.filter(t => (t.title + ' ' + (t.desc||'') + ' ' + (t.area||'')).toLowerCase().includes(q));
@@ -320,7 +326,13 @@ async function updateTask(id, patch, logTexts){
 }
 
 /* ---------- render base ---------- */
-function render(){ renderSelects(); renderTabs(); renderView(); }
+function render(){ renderSelects(); renderTabs(); renderView(); renderBadge(); }
+function renderBadge(){
+  const el = document.getElementById('late-badge');
+  const n = S.tasks.filter(overdue).length;
+  el.hidden = !n;
+  el.textContent = `${n} vencida${n === 1 ? '' : 's'}`;
+}
 function renderTabs(){ document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab)); }
 function renderToolbar(){
   const el = document.getElementById('toolbar');
@@ -331,8 +343,17 @@ function renderToolbar(){
         <option value="team">Mi equipo (incluye subordinados)</option>
         <option value="delegated">Las que he delegado</option>
       </select>
+      <select id="prio-filter">
+        <option value="">Todas las prioridades</option>
+        <option value="alta">Prioridad alta</option>
+        <option value="media">Prioridad media</option>
+        <option value="baja">Prioridad baja</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="late-filter"> Solo vencidas</label>
       <input id="search" placeholder="Buscar por título, descripción o área…" value="${esc(ui.q)}">`;
     document.getElementById('scope').value = ui.scope;
+    document.getElementById('prio-filter').value = ui.prio;
+    document.getElementById('late-filter').checked = ui.onlyLate;
   } else el.innerHTML = '';
 }
 function renderSelects(){
@@ -619,10 +640,16 @@ async function removeMember(id){
 
 /* ---------- exportar ---------- */
 function exportData(){
-  const blob = new Blob([JSON.stringify(S, null, 2)], {type:'application/json'});
+  const cols = ['Tarea','Responsable','Asignó','Prioridad','Estado','Área','Vence','Creada','Completada'];
+  const q = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+  const rows = S.tasks.map(t => [
+    t.title, nameOf(t.assigneeId), nameOf(t.creatorId), PRIO[t.priority], label(t.status),
+    t.area, t.due, (t.createdAt || '').slice(0,10), (t.doneAt || '').slice(0,10)
+  ].map(q).join(','));
+  const csv = '﻿' + [cols.map(q).join(','), ...rows].join('\r\n');
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(blob);
-  link.download = `dream-team-${today()}.json`;
+  link.href = URL.createObjectURL(new Blob([csv], {type:'text/csv;charset=utf-8'}));
+  link.download = `dream-team-${today()}.csv`;
   link.click();
 }
 
@@ -650,6 +677,8 @@ document.addEventListener('click', e => {
 document.getElementById('login-form').addEventListener('submit', login);
 document.addEventListener('change', e => {
   if (e.target.id === 'scope'){ ui.scope = e.target.value; renderView(); }
+  if (e.target.id === 'prio-filter'){ ui.prio = e.target.value; renderView(); }
+  if (e.target.id === 'late-filter'){ ui.onlyLate = e.target.checked; renderView(); }
 });
 document.addEventListener('input', e => {
   if (e.target.id === 'search'){ ui.q = e.target.value; renderView(); }
@@ -698,6 +727,17 @@ async function start(){
     return;
   }
   sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  // Sincronización en vivo: si otra persona cambia algo, recargamos (agrupado en 400 ms).
+  let reloadTimer = null;
+  const scheduleReload = () => {
+    clearTimeout(reloadTimer);
+    reloadTimer = setTimeout(() => { if (S.myEmail) loadAll().catch(() => {}); }, 400);
+  };
+  sb.channel('tm-live')
+    .on('postgres_changes', {event:'*', schema:'public', table:'tm_tasks'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'tm_task_logs'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'tm_members'}, scheduleReload)
+    .subscribe();
   sb.auth.onAuthStateChange(async (_event, session) => {
     if (session){
       S.myEmail = (session.user.email || '').toLowerCase();
