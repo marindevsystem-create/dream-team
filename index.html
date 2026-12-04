@@ -112,6 +112,11 @@ tr.click:hover td{background:var(--bg3)}
 .pill{background:rgba(239,68,68,.15);color:#f87171;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;white-space:nowrap}
 .chk{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--tx2);padding:0 8px;white-space:nowrap}
 .toolbar select{min-width:160px}
+.av{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:50%;font-size:10px;font-weight:800;color:#fff;flex-shrink:0;letter-spacing:.02em}
+.av-none{background:#262626;color:var(--tx2)}
+.task.mine{background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.6)}
+.mine-tag{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:700}
+.toolbar select{min-width:190px}
 </style>
 </head>
 <body>
@@ -186,7 +191,7 @@ const PRIO = {alta:'Alta', media:'Media', baja:'Baja'};
 const MIN_PASSWORD = 8;
 let sb = null;
 let S = {me:'', myEmail:'', members:[], tasks:[]};
-const ui = {tab:'board', scope:'all', q:'', prio:'', onlyLate:false};
+const ui = {tab:'board', scope:'all', q:'', prio:'', onlyLate:false, person:''};
 
 /* ---------- utilidades ---------- */
 const dayStr = (off=0) => { const d = new Date(); d.setDate(d.getDate()+off); return d.toISOString().slice(0,10); };
@@ -199,6 +204,10 @@ const overdue = t => !!(t.status !== 'done' && t.due && t.due < today());
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 const fmt = iso => iso ? new Date(iso).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}) : '';
 const bar = p => `<div class="bar"><i style="width:${p}%"></i></div>`;
+const PALETTE = ['#3b82f6','#22c55e','#f59e0b','#ec4899','#14b8a6','#a855f7','#f97316','#eab308'];
+const colorOf = id => { let h = 0; for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
+const initials = name => (String(name || '?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('') || '?').toUpperCase();
+const avatar = id => id ? `<span class="av" style="background:${colorOf(id)}" title="${esc(nameOf(id))}">${esc(initials(nameOf(id)))}</span>` : '<span class="av av-none" title="Sin asignar">?</span>';
 function toast(msg){
   const t = document.createElement('div');
   t.className = 'toast';
@@ -221,6 +230,7 @@ function scopeTasks(){
   if (ui.scope === 'mine') l = l.filter(t => t.assigneeId === S.me);
   else if (ui.scope === 'team'){ const ids = teamIds(S.me); l = l.filter(t => ids.has(t.assigneeId)); }
   else if (ui.scope === 'delegated') l = l.filter(t => t.creatorId === S.me);
+  if (ui.person) l = l.filter(t => t.assigneeId === ui.person);
   if (ui.prio) l = l.filter(t => t.priority === ui.prio);
   if (ui.onlyLate) l = l.filter(overdue);
   if (ui.q){
@@ -343,6 +353,10 @@ function renderToolbar(){
         <option value="team">Mi equipo (incluye subordinados)</option>
         <option value="delegated">Las que he delegado</option>
       </select>
+      <select id="person-filter">
+        <option value="">Todos los responsables</option>
+        ${S.members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('')}
+      </select>
       <select id="prio-filter">
         <option value="">Todas las prioridades</option>
         <option value="alta">Prioridad alta</option>
@@ -353,6 +367,7 @@ function renderToolbar(){
       <input id="search" placeholder="Buscar por título, descripción o área…" value="${esc(ui.q)}">`;
     document.getElementById('scope').value = ui.scope;
     document.getElementById('prio-filter').value = ui.prio;
+    document.getElementById('person-filter').value = ui.person;
     document.getElementById('late-filter').checked = ui.onlyLate;
   } else el.innerHTML = '';
 }
@@ -378,10 +393,12 @@ function notMember(){
 
 /* ---------- tablero ---------- */
 function cardHTML(t){
-  return `<article class="task ${overdue(t)?'late':''}" draggable="true" data-action="open-task" data-id="${t.id}">
-    <div class="row"><span class="prio p-${t.priority}">${PRIO[t.priority]}</span>${t.area?`<span class="tag">${esc(t.area)}</span>`:''}</div>
+  const mine = t.assigneeId && t.assigneeId === S.me;
+  const c = colorOf(t.assigneeId);
+  return `<article class="task ${overdue(t)?'late':''} ${mine?'mine':''}" draggable="true" data-action="open-task" data-id="${t.id}" style="border-left:4px solid ${t.assigneeId ? c : '#333'}">
+    <div class="row"><span class="prio p-${t.priority}">${PRIO[t.priority]}</span>${t.area?`<span class="tag">${esc(t.area)}</span>`:''}${mine?'<span class="tag mine-tag">Para ti</span>':''}</div>
     <h4>${esc(t.title)}</h4>
-    <div class="meta"><span>${esc(nameOf(t.assigneeId))}</span>${t.due?`<span class="${overdue(t)?'red':''}">Vence ${t.due}</span>`:''}</div>
+    <div class="meta">${avatar(t.assigneeId)}<span>${esc(nameOf(t.assigneeId))}</span>${t.due?`<span class="${overdue(t)?'red':''}">Vence ${t.due}</span>`:''}</div>
     <div class="meta small" style="margin-top:4px">Asignó: ${esc(nameOf(t.creatorId))}</div>
   </article>`;
 }
@@ -405,7 +422,7 @@ function renderList(v){
     <thead><tr><th>Tarea</th><th>Responsable</th><th>Asignó</th><th>Prioridad</th><th>Estado</th><th>Vence</th></tr></thead>
     <tbody>${list.map(t => `<tr class="click" data-action="open-task" data-id="${t.id}">
       <td><b>${esc(t.title)}</b>${t.area?` <span class="tag">${esc(t.area)}</span>`:''}</td>
-      <td>${esc(nameOf(t.assigneeId))}</td>
+      <td><span class="row">${avatar(t.assigneeId)}${esc(nameOf(t.assigneeId))}${t.assigneeId && t.assigneeId === S.me ? ' <span class="tag mine-tag">Para ti</span>' : ''}</span></td>
       <td>${esc(nameOf(t.creatorId))}</td>
       <td><span class="prio p-${t.priority}">${PRIO[t.priority]}</span></td>
       <td>${label(t.status)}</td>
@@ -678,6 +695,7 @@ document.getElementById('login-form').addEventListener('submit', login);
 document.addEventListener('change', e => {
   if (e.target.id === 'scope'){ ui.scope = e.target.value; renderView(); }
   if (e.target.id === 'prio-filter'){ ui.prio = e.target.value; renderView(); }
+  if (e.target.id === 'person-filter'){ ui.person = e.target.value; renderView(); }
   if (e.target.id === 'late-filter'){ ui.onlyLate = e.target.checked; renderView(); }
 });
 document.addEventListener('input', e => {
