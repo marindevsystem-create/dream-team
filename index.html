@@ -117,6 +117,11 @@ tr.click:hover td{background:var(--bg3)}
 .task.mine{background:rgba(59,130,246,.10);border-color:rgba(59,130,246,.6)}
 .mine-tag{background:var(--ac);color:#fff;border-color:var(--ac);font-weight:700}
 .toolbar select{min-width:190px}
+.sbar{height:6px;background:var(--bg3);border-radius:999px;overflow:hidden;margin:8px 0 4px}
+.sbar i{display:block;height:100%;background:#22c55e;border-radius:999px}
+.stage-row{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid #1a1a1a}
+.stage-name{flex:1;font-size:14px}
+.stage-row select{min-width:130px}
 </style>
 </head>
 <body>
@@ -191,7 +196,7 @@ const PRIO = {alta:'Alta', media:'Media', baja:'Baja'};
 const MIN_PASSWORD = 8;
 let sb = null;
 let S = {me:'', myEmail:'', members:[], tasks:[]};
-const ui = {tab:'board', scope:'all', q:'', prio:'', onlyLate:false, person:''};
+const ui = {tab:'board', scope:'all', area:'', prio:'', onlyLate:false, person:''};
 
 /* ---------- utilidades ---------- */
 const dayStr = (off=0) => { const d = new Date(); d.setDate(d.getDate()+off); return d.toISOString().slice(0,10); };
@@ -204,6 +209,7 @@ const overdue = t => !!(t.status !== 'done' && t.due && t.due < today());
 const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 const fmt = iso => iso ? new Date(iso).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}) : '';
 const bar = p => `<div class="bar"><i style="width:${p}%"></i></div>`;
+const STAGE_LABEL = {pending:'Pendiente', doing:'En curso', done:'Hecha'};
 const PALETTE = ['#3b82f6','#22c55e','#f59e0b','#ec4899','#14b8a6','#a855f7','#f97316','#eab308'];
 const colorOf = id => { let h = 0; for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
 const initials = name => (String(name || '?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('') || '?').toUpperCase();
@@ -233,10 +239,7 @@ function scopeTasks(){
   if (ui.person) l = l.filter(t => t.assigneeId === ui.person);
   if (ui.prio) l = l.filter(t => t.priority === ui.prio);
   if (ui.onlyLate) l = l.filter(overdue);
-  if (ui.q){
-    const q = ui.q.toLowerCase();
-    l = l.filter(t => (t.title + ' ' + (t.desc||'') + ' ' + (t.area||'')).toLowerCase().includes(q));
-  }
+  if (ui.area) l = l.filter(t => t.area === ui.area);
   return l;
 }
 function sortTasks(l){
@@ -289,21 +292,23 @@ async function signOut(){ await sb.auth.signOut(); }
 
 /* ---------- carga de datos (RLS filtra por miembro) ---------- */
 async function loadAll(){
-  const [m, t, l] = await Promise.all([
+  const [m, t, l, st] = await Promise.all([
     sb.from('tm_members').select('*').order('name'),
     sb.from('tm_tasks').select('*').order('created_at', {ascending:false}),
-    sb.from('tm_task_logs').select('*').order('created_at')
+    sb.from('tm_task_logs').select('*').order('created_at'),
+    sb.from('tm_task_stages').select('*').order('position')
   ]);
-  const err = m.error || t.error || l.error;
+  const err = m.error || t.error || l.error || st.error;
   if (err){ toast('Error al cargar: ' + err.message); return; }
   S.members = m.data.map(x => ({id:x.id, name:x.name, role:x.role, managerId:x.manager_id, email:x.email}));
   S.me = S.members.find(x => x.email === S.myEmail)?.id || '';
   S.tasks = t.data.map(x => ({
     id:x.id, title:x.title, desc:x.description, assigneeId:x.assignee_id || '', creatorId:x.creator_id || '',
-    status:x.status, priority:x.priority, area:x.area, due:x.due_date || '', doneAt:x.done_at, createdAt:x.created_at, log:[]
+    status:x.status, priority:x.priority, area:x.area, due:x.due_date || '', doneAt:x.done_at, createdAt:x.created_at, log:[], stages:[]
   }));
   const byTask = Object.fromEntries(S.tasks.map(x => [x.id, x]));
   l.data.forEach(x => { if (byTask[x.task_id]) byTask[x.task_id].log.push({at:x.created_at, by:nameOf(x.author_id), text:x.body}); });
+  st.data.forEach(x => { if (byTask[x.task_id]) byTask[x.task_id].stages.push({id:x.id, name:x.name, status:x.status, position:x.position}); });
   render();
 }
 async function act(fn){
@@ -364,10 +369,14 @@ function renderToolbar(){
         <option value="baja">Prioridad baja</option>
       </select>
       <label class="chk"><input type="checkbox" id="late-filter"> Solo vencidas</label>
-      <input id="search" placeholder="Buscar por título, descripción o área…" value="${esc(ui.q)}">`;
+      <select id="area-filter">
+        <option value="">Todas las áreas</option>
+        ${[...new Set(S.tasks.map(t => t.area).filter(Boolean))].sort().map(a => `<option value="${esc(a)}">${esc(a)}</option>`).join('')}
+      </select>`;
     document.getElementById('scope').value = ui.scope;
     document.getElementById('prio-filter').value = ui.prio;
     document.getElementById('person-filter').value = ui.person;
+    document.getElementById('area-filter').value = ui.area;
     document.getElementById('late-filter').checked = ui.onlyLate;
   } else el.innerHTML = '';
 }
@@ -398,6 +407,7 @@ function cardHTML(t){
   return `<article class="task ${overdue(t)?'late':''} ${mine?'mine':''}" draggable="true" data-action="open-task" data-id="${t.id}" style="border-left:4px solid ${t.assigneeId ? c : '#333'}">
     <div class="row"><span class="prio p-${t.priority}">${PRIO[t.priority]}</span>${t.area?`<span class="tag">${esc(t.area)}</span>`:''}${mine?'<span class="tag mine-tag">Para ti</span>':''}</div>
     <h4>${esc(t.title)}</h4>
+    ${t.stages.length ? `<div class="sbar"><i style="width:${pct(t.stages.filter(s => s.status === 'done').length, t.stages.length)}%"></i></div><div class="small" style="margin-bottom:6px">${t.stages.filter(s => s.status === 'done').length}/${t.stages.length} etapas · ${esc(STAGE_LABEL[(t.stages.find(s => s.status !== 'done') || {}).status] || 'Completa')}</div>` : ''}
     <div class="meta">${avatar(t.assigneeId)}<span>${esc(nameOf(t.assigneeId))}</span>${t.due?`<span class="${overdue(t)?'red':''}">Vence ${t.due}</span>`:''}</div>
     <div class="meta small" style="margin-top:4px">Asignó: ${esc(nameOf(t.creatorId))}</div>
   </article>`;
@@ -554,7 +564,7 @@ function openTask(id){
   if (!t) return;
   const log = (t.log||[]).slice().reverse().map(l =>
     `<div class="log-item"><b>${esc(l.by||'')}</b> · ${fmt(l.at)}<br>${esc(l.text)}</div>`).join('');
-  openModal(taskForm(t) + `<div class="log">
+  openModal(taskForm(t) + stagesHTML(t) + `<div class="log">
     <h3>Seguimiento</h3>
     <div class="row"><input id="note" placeholder="Agregar avance o nota…" style="flex:1"><button class="btn sm primary" data-action="add-note" data-id="${id}">Agregar</button></div>
     <div style="margin-top:8px">${log || '<p class="note">Sin movimientos aún.</p>'}</div>
@@ -583,6 +593,49 @@ async function saveTask(id){
   }
   await act(() => updateTask(id, patch, logs));
   closeModal(); toast('Guardado');
+}
+function stagesHTML(t){
+  const rows = t.stages.map(s => `<div class="stage-row">
+      <span class="stage-name">${esc(s.name)}</span>
+      <select data-stage-status="${s.id}" data-task="${t.id}">
+        ${Object.entries(STAGE_LABEL).map(([k,v]) => `<option value="${k}" ${k===s.status?'selected':''}>${v}</option>`).join('')}
+      </select>
+      <button class="btn sm danger" data-action="del-stage" data-id="${s.id}" data-task="${t.id}">Quitar</button>
+    </div>`).join('');
+  return `<div class="log"><h3>Etapas</h3>
+    ${rows || '<p class="note">Sin etapas. Divide la tarea en pasos para ver el avance.</p>'}
+    <div class="row" style="margin-top:10px"><input id="stage-name" placeholder="Nueva etapa (ej. Reunión agendada)" style="flex:1"><button class="btn sm primary" data-action="add-stage" data-id="${t.id}">Agregar etapa</button></div>
+  </div>`;
+}
+async function addStage(taskId){
+  const name = document.getElementById('stage-name').value.trim();
+  if (!name) return toast('Escribe el nombre de la etapa');
+  const t = S.tasks.find(x => x.id === taskId);
+  const position = t.stages.length ? Math.max(...t.stages.map(s => s.position)) + 1 : 1;
+  await act(async () => {
+    const {error} = await sb.from('tm_task_stages').insert({task_id:taskId, name, position, status:'pending'});
+    if (error) throw error;
+    await addLogRows(taskId, [`Etapa agregada: ${name}`]);
+  });
+  openTask(taskId);
+}
+async function setStage(stageId, taskId, status){
+  const st = S.tasks.find(x => x.id === taskId)?.stages.find(s => s.id === stageId);
+  if (!st) return;
+  await act(async () => {
+    const {error} = await sb.from('tm_task_stages').update({status}).eq('id', stageId);
+    if (error) throw error;
+    await addLogRows(taskId, [`Etapa "${st.name}": ${STAGE_LABEL[status]}`]);
+  });
+  openTask(taskId);
+}
+async function delStage(stageId, taskId){
+  if (!confirm('¿Quitar esta etapa?')) return;
+  await act(async () => {
+    const {error} = await sb.from('tm_task_stages').delete().eq('id', stageId);
+    if (error) throw error;
+  });
+  openTask(taskId);
 }
 async function addNote(id){
   const txt = document.getElementById('note').value.trim();
@@ -680,6 +733,8 @@ const A = {
   'save-task': el => saveTask(el.dataset.id),
   'delete-task': el => deleteTask(el.dataset.id),
   'add-note': el => addNote(el.dataset.id),
+  'add-stage': el => addStage(el.dataset.id),
+  'del-stage': el => delStage(el.dataset.id, el.dataset.task),
   'members': openMembers,
   'add-member-save': addMemberSave,
   'remove-member': el => removeMember(el.dataset.id),
@@ -696,10 +751,9 @@ document.addEventListener('change', e => {
   if (e.target.id === 'scope'){ ui.scope = e.target.value; renderView(); }
   if (e.target.id === 'prio-filter'){ ui.prio = e.target.value; renderView(); }
   if (e.target.id === 'person-filter'){ ui.person = e.target.value; renderView(); }
+  if (e.target.id === 'area-filter'){ ui.area = e.target.value; renderView(); }
+  if (e.target.matches('[data-stage-status]')) setStage(e.target.dataset.stageStatus, e.target.dataset.task, e.target.value);
   if (e.target.id === 'late-filter'){ ui.onlyLate = e.target.checked; renderView(); }
-});
-document.addEventListener('input', e => {
-  if (e.target.id === 'search'){ ui.q = e.target.value; renderView(); }
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') closeModal();
@@ -755,6 +809,7 @@ async function start(){
     .on('postgres_changes', {event:'*', schema:'public', table:'tm_tasks'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'tm_task_logs'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'tm_members'}, scheduleReload)
+    .on('postgres_changes', {event:'*', schema:'public', table:'tm_task_stages'}, scheduleReload)
     .subscribe();
   sb.auth.onAuthStateChange(async (_event, session) => {
     if (session){
