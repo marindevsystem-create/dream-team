@@ -7,6 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
 <style>
 :root{--bg:#0a0a0a;--bg2:#111;--bg3:#1a1a1a;--line:#222;--tx:#fff;--tx2:#a3a3a3;--tx3:#525252;--ac:#3b82f6;--ac2:#2563eb;--acs:rgba(59,130,246,.12);--er:#ef4444;--r:12px;--rl:16px}
 *{box-sizing:border-box;margin:0;padding:0}
@@ -23,6 +24,7 @@ input:focus,select:focus,textarea:focus{border-color:var(--ac)}
 .who{font-size:13px;color:var(--tx2)}
 .btn{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:9px 18px;font-weight:600;font-size:14px;border:1px solid #333;background:transparent;color:var(--tx2);cursor:pointer;transition:all .2s;white-space:nowrap}
 .btn:hover{border-color:var(--ac);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
 .btn.primary{background:var(--ac);border-color:var(--ac);color:#fff}
 .btn.primary:hover{background:var(--ac2);border-color:var(--ac2);transform:translateY(-1px)}
 .btn.danger:hover{border-color:var(--er);color:var(--er)}
@@ -115,10 +117,10 @@ tr.click:hover td{background:var(--bg3)}
 <section class="login" id="login" hidden>
   <span class="eyebrow">DREAM TEAM</span>
   <h1>Entrar</h1>
-  <p id="login-msg">Usa tu correo del equipo. La primera vez, la contraseña que escribas queda como tuya.</p>
-  <form id="login-form" autocomplete="on">
+  <p id="login-msg">Usa tu correo del equipo. La primera vez, la contraseña que escribas queda como tuya (mínimo 8 caracteres).</p>
+  <form id="login-form">
     <input id="login-email" type="email" placeholder="tu@correo.com" autocomplete="username" required>
-    <input id="login-pass" type="password" placeholder="Contraseña (mín. 8 caracteres)" autocomplete="current-password" minlength="8" required>
+    <input id="login-pass" type="password" placeholder="Contraseña" autocomplete="current-password" minlength="8" required>
     <div class="err" id="login-err"></div>
     <button class="btn primary" type="submit" id="login-btn">Entrar</button>
   </form>
@@ -169,8 +171,16 @@ tr.click:hover td{background:var(--bg3)}
 </div>
 
 <script>
+/* ======== CONFIGURACIÓN ========
+   Pega la Project URL y la publishable key (sb_publishable_…) de tu proyecto de Supabase.
+   Nunca pongas aquí la secret/service_role key. */
+const SUPABASE_URL = 'https://REEMPLAZAR.supabase.co';
+const SUPABASE_KEY = 'REEMPLAZAR';
+
 const STATUS = [['todo','Por hacer'],['doing','En curso'],['review','En revisión'],['done','Hecho']];
 const PRIO = {alta:'Alta', media:'Media', baja:'Baja'};
+const MIN_PASSWORD = 8;
+let sb = null;
 let S = {me:'', myEmail:'', members:[], tasks:[]};
 const ui = {tab:'board', scope:'all', q:''};
 
@@ -223,88 +233,90 @@ function sortTasks(l){
     (pr[a.priority] - pr[b.priority]));
 }
 
-/* ---------- API ---------- */
-class ApiError extends Error { constructor(status, msg){ super(msg); this.status = status; } }
-async function api(method, path, body){
-  const r = await fetch(path, {
-    method,
-    credentials: 'same-origin',
-    headers: body ? {'Content-Type':'application/json'} : {},
-    body: body ? JSON.stringify(body) : undefined
-  });
-  let data = {};
-  try { data = await r.json(); } catch {}
-  if (!r.ok){ const e = new ApiError(r.status, data.error || 'Error de conexión'); e.data = data; throw e; }
-  return data;
-}
-async function act(fn){
-  try { await fn(); await loadAll(); }
-  catch (e){
-    if (e.status === 401) return showLogin();
-    toast(e.message);
-  }
-}
-
 /* ---------- acceso ---------- */
-async function start(){
-  try { await loadAll(); }
-  catch (e){
-    if (e.status === 401) return showLogin();
-    if (e.status === 403){
-      // Sesión válida pero el correo no está en el equipo: se muestra el aviso dentro de la app.
-      S.myEmail = e.data?.email || '';
-      document.getElementById('login').hidden = true;
-      document.getElementById('app').hidden = false;
-      document.getElementById('who').textContent = S.myEmail;
-      render();
-      return;
-    }
-    toast(e.message);
-  }
-}
 function showLogin(msg){
   document.getElementById('app').hidden = true;
   document.getElementById('login').hidden = false;
-  if (msg) document.getElementById('login-err').textContent = msg;
   document.getElementById('login-pass').value = '';
+  if (msg) document.getElementById('login-err').textContent = msg;
+}
+function showApp(){
+  document.getElementById('login').hidden = true;
+  document.getElementById('app').hidden = false;
+  document.getElementById('who').textContent = S.myEmail;
 }
 async function login(e){
   e.preventDefault();
   const email = document.getElementById('login-email').value.trim().toLowerCase();
   const password = document.getElementById('login-pass').value;
-  const btn = document.getElementById('login-btn');
   const err = document.getElementById('login-err');
+  const btn = document.getElementById('login-btn');
   err.textContent = '';
+  if (password.length < MIN_PASSWORD){ err.textContent = `Mínimo ${MIN_PASSWORD} caracteres`; return; }
   btn.disabled = true;
   try {
-    await api('POST', '/api/auth/login', {email, password});
-    await loadAll();
-  } catch (ex){
-    err.textContent = ex.message;
+    let {error} = await sb.auth.signInWithPassword({email, password});
+    if (error){
+      // Primera vez: la cuenta no existe todavía, la creamos con esta contraseña.
+      const up = await sb.auth.signUp({email, password});
+      if (up.error){
+        err.textContent = 'Correo o contraseña incorrectos';
+      } else if (!up.data.session){
+        err.textContent = 'Cuenta creada. Si pide confirmar el correo, desactiva "Confirm email" en Supabase (ver guía).';
+      }
+    }
   } finally {
     btn.disabled = false;
   }
 }
-async function signOut(){
-  await api('POST', '/api/auth/logout').catch(() => {});
-  showLogin();
-}
+async function signOut(){ await sb.auth.signOut(); }
 
+/* ---------- carga de datos (RLS filtra por miembro) ---------- */
 async function loadAll(){
-  const d = await api('GET', '/api/data');
-  S.me = d.me.id;
-  S.myEmail = d.me.email;
-  S.members = d.members.map(x => ({id:x.id, name:x.name, role:x.role, managerId:x.manager_id, email:x.email}));
-  S.tasks = d.tasks.map(x => ({
+  const [m, t, l] = await Promise.all([
+    sb.from('tm_members').select('*').order('name'),
+    sb.from('tm_tasks').select('*').order('created_at', {ascending:false}),
+    sb.from('tm_task_logs').select('*').order('created_at')
+  ]);
+  const err = m.error || t.error || l.error;
+  if (err){ toast('Error al cargar: ' + err.message); return; }
+  S.members = m.data.map(x => ({id:x.id, name:x.name, role:x.role, managerId:x.manager_id, email:x.email}));
+  S.me = S.members.find(x => x.email === S.myEmail)?.id || '';
+  S.tasks = t.data.map(x => ({
     id:x.id, title:x.title, desc:x.description, assigneeId:x.assignee_id || '', creatorId:x.creator_id || '',
     status:x.status, priority:x.priority, area:x.area, due:x.due_date || '', doneAt:x.done_at, createdAt:x.created_at, log:[]
   }));
   const byTask = Object.fromEntries(S.tasks.map(x => [x.id, x]));
-  d.logs.forEach(x => { if (byTask[x.task_id]) byTask[x.task_id].log.push({at:x.created_at, by:nameOf(x.author_id), text:x.body}); });
-  document.getElementById('login').hidden = true;
-  document.getElementById('app').hidden = false;
-  document.getElementById('who').textContent = S.myEmail;
+  l.data.forEach(x => { if (byTask[x.task_id]) byTask[x.task_id].log.push({at:x.created_at, by:nameOf(x.author_id), text:x.body}); });
   render();
+}
+async function act(fn){
+  try { await fn(); await loadAll(); }
+  catch (e){ toast('Error: ' + (e.message || e)); }
+}
+async function addLogRows(taskId, texts){
+  if (!texts.length) return;
+  const rows = texts.map(body => ({task_id:taskId, author_id:S.me || null, body}));
+  const {error} = await sb.from('tm_task_logs').insert(rows);
+  if (error) throw error;
+}
+function statusPatch(t, st){
+  const now = new Date().toISOString();
+  return {status:st, done_at: st === 'done' ? (t.doneAt || now) : null};
+}
+async function createTask(o){
+  const {data, error} = await sb.from('tm_tasks').insert({
+    title:o.title, description:o.desc || '', assignee_id:o.assigneeId || null, creator_id:S.me || null,
+    status:o.status || 'todo', priority:o.priority || 'media', area:o.area || '', due_date:o.due || null,
+    done_at: o.status === 'done' ? new Date().toISOString() : null
+  }).select('id').single();
+  if (error) throw error;
+  await addLogRows(data.id, ['Tarea creada']);
+}
+async function updateTask(id, patch, logTexts){
+  const {error} = await sb.from('tm_tasks').update(patch).eq('id', id);
+  if (error) throw error;
+  await addLogRows(id, logTexts);
 }
 
 /* ---------- render base ---------- */
@@ -515,25 +527,37 @@ async function saveTask(id){
   const f = k => root.querySelector(`[data-f="${k}"]`).value;
   const title = f('title').trim();
   if (!title) return toast('Escribe un título');
-  const body = {title, desc:f('desc'), assigneeId:f('assigneeId'), area:f('area'),
-                status:f('status'), priority:f('priority'), due:f('due')};
-  if (id){
-    await act(() => api('PATCH', `/api/tasks/${id}`, body));
-    closeModal(); toast('Guardado');
-  } else {
-    await act(() => api('POST', '/api/tasks', body));
+  if (!id){
+    await act(() => createTask({title, desc:f('desc'), assigneeId:f('assigneeId'), status:f('status'),
+                                priority:f('priority'), due:f('due'), area:f('area')}));
     closeModal(); toast('Tarea creada');
+    return;
   }
+  const t = S.tasks.find(x => x.id === id);
+  if (!t) return;
+  const patch = {title, description:f('desc'), assignee_id:f('assigneeId') || null,
+                 area:f('area'), priority:f('priority'), due_date:f('due') || null};
+  const logs = [];
+  if (f('assigneeId') !== t.assigneeId) logs.push(`Responsable: ${nameOf(f('assigneeId'))}`);
+  if (f('status') !== t.status){
+    Object.assign(patch, statusPatch(t, f('status')));
+    logs.push(`Estado: ${label(t.status)} → ${label(f('status'))}`);
+  }
+  await act(() => updateTask(id, patch, logs));
+  closeModal(); toast('Guardado');
 }
 async function addNote(id){
   const txt = document.getElementById('note').value.trim();
   if (!txt) return;
-  await act(() => api('POST', `/api/tasks/${id}/logs`, {body:txt}));
+  await act(() => addLogRows(id, [txt]));
   openTask(id);
 }
 async function deleteTask(id){
   if (!confirm('¿Eliminar esta tarea? No se puede deshacer.')) return;
-  await act(() => api('DELETE', `/api/tasks/${id}`));
+  await act(async () => {
+    const {error} = await sb.from('tm_tasks').delete().eq('id', id);
+    if (error) throw error;
+  });
   closeModal(); toast('Tarea eliminada');
 }
 async function quickAdd(){
@@ -541,7 +565,7 @@ async function quickAdd(){
   const title = el.value.trim();
   if (!title) return el.focus();
   if (!S.members.length) return toast('Primero agrega un miembro del equipo');
-  await act(() => api('POST', '/api/tasks', {
+  await act(() => createTask({
     title,
     assigneeId: document.getElementById('q-assignee').value,
     priority: document.getElementById('q-priority').value,
@@ -555,7 +579,7 @@ async function quickAdd(){
 function openMembers(){
   const opts = S.members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
   openModal(`<h2>Equipo y puestos</h2>
-    <p class="note">Agrega el correo de cada persona: así podrá entrar y ver sus tareas. Define a quién reporta para armar el organigrama y el seguimiento por equipo.</p>
+    <p class="note">Agrega el correo de cada persona: así podrá entrar y ver sus tareas. Define a quién reporta para armar el organigrama.</p>
     <div class="fields">
       <label>Nombre<input data-m="name" placeholder="Nombre completo"></label>
       <label>Correo<input data-m="email" type="email" placeholder="correo@ejemplo.com"></label>
@@ -575,14 +599,20 @@ async function addMemberSave(){
   const g = k => root.querySelector(`[data-m="${k}"]`).value.trim();
   const name = g('name'), email = g('email').toLowerCase();
   if (!name || !email) return toast('Nombre y correo son obligatorios');
-  await act(() => api('POST', '/api/members', {name, email, role:g('role'), managerId:g('managerId')}));
+  await act(async () => {
+    const {error} = await sb.from('tm_members').insert({name, email, role:g('role'), manager_id:g('managerId') || null});
+    if (error) throw error;
+  });
   openMembers();
   toast('Miembro añadido');
 }
 async function removeMember(id){
   const m = mem(id);
   if (!m || !confirm(`¿Quitar a ${m.name}? Sus tareas quedarán sin responsable.`)) return;
-  await act(() => api('DELETE', `/api/members/${id}`));
+  await act(async () => {
+    const {error} = await sb.from('tm_members').delete().eq('id', id);
+    if (error) throw error;
+  });
   if (!document.getElementById('modal').hidden) openMembers();
   toast('Miembro quitado');
 }
@@ -655,9 +685,29 @@ document.addEventListener('drop', async e => {
   col.classList.remove('over');
   const t = S.tasks.find(x => x.id === e.dataTransfer.getData('text/plain'));
   if (t && t.status !== col.dataset.drop){
-    await act(() => api('PATCH', `/api/tasks/${t.id}`, {status: col.dataset.drop}));
+    const st = col.dataset.drop;
+    await act(() => updateTask(t.id, statusPatch(t, st), [`Estado: ${label(t.status)} → ${label(st)}`]));
   }
 });
+
+/* ---------- arranque ---------- */
+async function start(){
+  if (SUPABASE_URL.includes('REEMPLAZAR') || SUPABASE_KEY === 'REEMPLAZAR'){
+    showLogin('Falta configurar Supabase: pega SUPABASE_URL y SUPABASE_KEY al inicio de index.html.');
+    document.getElementById('login-form').querySelectorAll('input,button').forEach(el => el.disabled = true);
+    return;
+  }
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  sb.auth.onAuthStateChange(async (_event, session) => {
+    if (session){
+      S.myEmail = (session.user.email || '').toLowerCase();
+      showApp();
+      await loadAll();
+    } else {
+      showLogin();
+    }
+  });
+}
 
 renderToolbar();
 start();
