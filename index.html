@@ -210,6 +210,9 @@ const pct = (a,b) => b ? Math.round(a/b*100) : 0;
 const fmt = iso => iso ? new Date(iso).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}) : '';
 const bar = p => `<div class="bar"><i style="width:${p}%"></i></div>`;
 const STAGE_LABEL = {pending:'Pendiente', doing:'En curso', done:'Hecha'};
+const STAGE_CATALOG = ['Investigación','Planeación','Ejecución','Revisión','Entrega','Seguimiento'];
+const STAGE_TEMPLATE = ['Planeación','Ejecución','Revisión','Entrega'];
+const PROGRESS_OPTIONS = ['Inicié la tarea','Avance parcial','Bloqueado','Listo para revisión','Entregado','Reagendado'];
 const PALETTE = ['#3b82f6','#22c55e','#f59e0b','#ec4899','#14b8a6','#a855f7','#f97316','#eab308'];
 const colorOf = id => { let h = 0; for (const ch of String(id || '')) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return PALETTE[h % PALETTE.length]; };
 const initials = name => (String(name || '?').trim().split(/\s+/).slice(0,2).map(w => w[0]).join('') || '?').toUpperCase();
@@ -566,7 +569,7 @@ function openTask(id){
     `<div class="log-item"><b>${esc(l.by||'')}</b> · ${fmt(l.at)}<br>${esc(l.text)}</div>`).join('');
   openModal(taskForm(t) + stagesHTML(t) + `<div class="log">
     <h3>Seguimiento</h3>
-    <div class="row"><input id="note" placeholder="Agregar avance o nota…" style="flex:1"><button class="btn sm primary" data-action="add-note" data-id="${id}">Agregar</button></div>
+    <div class="row"><select id="progress-pick" style="flex:1"><option value="">Elegir tipo de avance…</option>${PROGRESS_OPTIONS.map(o => `<option value="${esc(o)}">${esc(o)}</option>`).join('')}</select><button class="btn sm primary" data-action="add-progress" data-id="${id}">Registrar</button></div>
     <div style="margin-top:8px">${log || '<p class="note">Sin movimientos aún.</p>'}</div>
   </div>`);
 }
@@ -604,12 +607,16 @@ function stagesHTML(t){
     </div>`).join('');
   return `<div class="log"><h3>Etapas</h3>
     ${rows || '<p class="note">Sin etapas. Divide la tarea en pasos para ver el avance.</p>'}
-    <div class="row" style="margin-top:10px"><input id="stage-name" placeholder="Nueva etapa (ej. Reunión agendada)" style="flex:1"><button class="btn sm primary" data-action="add-stage" data-id="${t.id}">Agregar etapa</button></div>
+    <div class="row" style="margin-top:10px">
+      <select id="stage-pick" style="flex:1"><option value="">Elegir etapa…</option>${STAGE_CATALOG.filter(n => !t.stages.some(s => s.name === n)).map(n => `<option value="${esc(n)}">${esc(n)}</option>`).join('')}</select>
+      <button class="btn sm primary" data-action="add-stage" data-id="${t.id}">Agregar etapa</button>
+      <button class="btn sm" data-action="stage-template" data-id="${t.id}">Plantilla estándar</button>
+    </div>
   </div>`;
 }
 async function addStage(taskId){
-  const name = document.getElementById('stage-name').value.trim();
-  if (!name) return toast('Escribe el nombre de la etapa');
+  const name = document.getElementById('stage-pick').value;
+  if (!name) return toast('Elige una etapa de la lista');
   const t = S.tasks.find(x => x.id === taskId);
   const position = t.stages.length ? Math.max(...t.stages.map(s => s.position)) + 1 : 1;
   await act(async () => {
@@ -637,10 +644,23 @@ async function delStage(stageId, taskId){
   });
   openTask(taskId);
 }
-async function addNote(id){
-  const txt = document.getElementById('note').value.trim();
-  if (!txt) return;
-  await act(() => addLogRows(id, [txt]));
+async function stageTemplate(taskId){
+  const t = S.tasks.find(x => x.id === taskId);
+  const missing = STAGE_TEMPLATE.filter(n => !t.stages.some(s => s.name === n));
+  if (!missing.length) return toast('La plantilla ya está aplicada');
+  let position = t.stages.length ? Math.max(...t.stages.map(s => s.position)) : 0;
+  const rows = missing.map(name => ({task_id:taskId, name, position:++position, status:'pending'}));
+  await act(async () => {
+    const {error} = await sb.from('tm_task_stages').insert(rows);
+    if (error) throw error;
+    await addLogRows(taskId, ['Plantilla de etapas aplicada']);
+  });
+  openTask(taskId);
+}
+async function addProgress(id){
+  const value = document.getElementById('progress-pick').value;
+  if (!value) return toast('Elige un tipo de avance');
+  await act(() => addLogRows(id, [value]));
   openTask(id);
 }
 async function deleteTask(id){
@@ -732,7 +752,8 @@ const A = {
   'close': closeModal,
   'save-task': el => saveTask(el.dataset.id),
   'delete-task': el => deleteTask(el.dataset.id),
-  'add-note': el => addNote(el.dataset.id),
+  'add-progress': el => addProgress(el.dataset.id),
+  'stage-template': el => stageTemplate(el.dataset.id),
   'add-stage': el => addStage(el.dataset.id),
   'del-stage': el => delStage(el.dataset.id, el.dataset.task),
   'members': openMembers,
