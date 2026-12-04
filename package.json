@@ -1,0 +1,10 @@
+{
+  "name": "dream-team-dashboard",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0",
+    "jose": "^6.0.0"
+  }
+}
