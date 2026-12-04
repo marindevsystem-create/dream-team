@@ -89,6 +89,25 @@ create policy tm_task_logs_all on public.tm_task_logs for all to authenticated
 revoke all on public.tm_members, public.tm_tasks, public.tm_task_logs from anon;
 grant select, insert, update, delete on public.tm_members, public.tm_tasks, public.tm_task_logs to authenticated;
 
+-- ---------- Etapas de cada tarea ----------
+create table if not exists public.tm_task_stages (
+  id          uuid primary key default gen_random_uuid(),
+  task_id     uuid not null references public.tm_tasks (id) on delete cascade,
+  name        text not null check (length(trim(name)) > 0),
+  status      text not null default 'pending' check (status in ('pending','doing','done')),
+  position    int  not null default 1,
+  created_at  timestamptz not null default now()
+);
+create index if not exists tm_task_stages_task_idx on public.tm_task_stages (task_id, position);
+
+alter table public.tm_task_stages enable row level security;
+drop policy if exists tm_task_stages_all on public.tm_task_stages;
+create policy tm_task_stages_all on public.tm_task_stages for all to authenticated
+  using ((select public.tm_is_member()))
+  with check ((select public.tm_is_member()));
+revoke all on public.tm_task_stages from anon;
+grant select, insert, update, delete on public.tm_task_stages to authenticated;
+
 -- ---------- Primer miembro (bootstrap) ----------
 -- Ejecuta UNA vez, con tu correo real, en minúsculas:
 -- insert into public.tm_members (email, name, role) values ('tu@correo.com', 'Tu nombre', 'Dirección');
