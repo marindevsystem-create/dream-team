@@ -136,6 +136,7 @@ tr.click:hover td{background:var(--bg3)}
     <input id="login-pass" type="password" placeholder="Contraseña" autocomplete="current-password" minlength="8" required>
     <div class="err" id="login-err"></div>
     <button class="btn primary" type="submit" id="login-btn">Entrar</button>
+    <button class="btn sm" type="button" id="forgot">¿Olvidaste tu contraseña?</button>
   </form>
 </section>
 
@@ -282,7 +283,10 @@ async function login(e){
       // Primera vez: la cuenta no existe todavía, la creamos con esta contraseña.
       const up = await sb.auth.signUp({email, password});
       if (up.error){
-        err.textContent = 'Correo o contraseña incorrectos';
+        const msg = up.error.message || '';
+        err.textContent = /already|registered|exists/i.test(msg)
+          ? 'Esta cuenta ya existe con otra contraseña. Usa "¿Olvidaste tu contraseña?"'
+          : 'No se pudo crear la cuenta: ' + msg;
       } else if (!up.data.session){
         err.textContent = 'Cuenta creada. Si pide confirmar el correo, desactiva "Confirm email" en Supabase (ver guía).';
       }
@@ -292,6 +296,13 @@ async function login(e){
   }
 }
 async function signOut(){ await sb.auth.signOut(); }
+async function forgot(){
+  const email = document.getElementById('login-email').value.trim().toLowerCase();
+  const err = document.getElementById('login-err');
+  if (!email){ err.textContent = 'Escribe tu correo primero'; return; }
+  const {error} = await sb.auth.resetPasswordForEmail(email, {redirectTo: location.origin + location.pathname});
+  err.textContent = error ? 'No se pudo enviar: ' + error.message : 'Revisa tu correo: te enviamos un enlace para cambiar la contraseña.';
+}
 
 /* ---------- carga de datos (RLS filtra por miembro) ---------- */
 async function loadAll(){
@@ -832,7 +843,15 @@ async function start(){
     .on('postgres_changes', {event:'*', schema:'public', table:'tm_members'}, scheduleReload)
     .on('postgres_changes', {event:'*', schema:'public', table:'tm_task_stages'}, scheduleReload)
     .subscribe();
+  document.getElementById('forgot').addEventListener('click', forgot);
   sb.auth.onAuthStateChange(async (_event, session) => {
+    if (_event === 'PASSWORD_RECOVERY' && session){
+      const p = prompt('Escribe tu nueva contraseña (mínimo 8 caracteres):');
+      if (p && p.length >= 8){
+        const {error} = await sb.auth.updateUser({password: p});
+        toast(error ? 'No se pudo cambiar: ' + error.message : 'Contraseña actualizada');
+      }
+    }
     if (session){
       S.myEmail = (session.user.email || '').toLowerCase();
       showApp();
