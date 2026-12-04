@@ -1,0 +1,716 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DREAM TEAM · Tablero de tareas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.120.0/dist/umd/supabase.js"></script>
+<style>
+:root{--bg:#0a0a0a;--bg2:#111;--bg3:#1a1a1a;--line:#222;--tx:#fff;--tx2:#a3a3a3;--tx3:#525252;--ac:#3b82f6;--ac2:#2563eb;--acs:rgba(59,130,246,.12);--er:#ef4444;--r:12px;--rl:16px}
+*{box-sizing:border-box;margin:0;padding:0}
+[hidden]{display:none!important}
+body{font-family:Inter,-apple-system,BlinkMacSystemFont,sans-serif;background:var(--bg);color:var(--tx);line-height:1.5;-webkit-font-smoothing:antialiased;min-height:100vh}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{background:var(--bg2);border:1px solid var(--line);border-radius:8px;padding:9px 12px;outline:none;min-width:0}
+input:focus,select:focus,textarea:focus{border-color:var(--ac)}
+.nav{position:sticky;top:0;z-index:20;height:64px;padding:0 24px;display:flex;align-items:center;justify-content:space-between;gap:12px;background:rgba(10,10,10,.85);backdrop-filter:blur(12px);border-bottom:1px solid var(--line);flex-wrap:wrap}
+.nav-left{display:flex;align-items:center;gap:14px}
+.logo{height:32px;display:block}
+.nav-title{font-weight:600;color:var(--tx2);font-size:13px;letter-spacing:.06em;text-transform:uppercase}
+.nav-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.who{font-size:13px;color:var(--tx2)}
+.btn{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:9px 18px;font-weight:600;font-size:14px;border:1px solid #333;background:transparent;color:var(--tx2);cursor:pointer;transition:all .2s;white-space:nowrap}
+.btn:hover{border-color:var(--ac);color:#fff}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.primary{background:var(--ac);border-color:var(--ac);color:#fff}
+.btn.primary:hover{background:var(--ac2);border-color:var(--ac2);transform:translateY(-1px)}
+.btn.danger:hover{border-color:var(--er);color:var(--er)}
+.btn.sm{padding:6px 12px;font-size:13px}
+main{max-width:1200px;margin:0 auto;padding:28px 24px 64px}
+.eyebrow{display:inline-flex;background:var(--acs);color:var(--ac);font-size:12px;font-weight:600;padding:4px 12px;border-radius:999px;letter-spacing:.05em;text-transform:uppercase}
+.login{max-width:440px;margin:12vh auto 0;background:var(--bg2);border:1px solid var(--line);border-radius:var(--rl);padding:32px}
+.login h1{font-size:28px;font-weight:800;margin:14px 0 8px}
+.login p{color:var(--tx2);font-size:14px;margin-bottom:18px}
+.login form{display:grid;gap:10px}
+.login input{width:100%}
+.login .btn{justify-content:center;margin-top:6px}
+.login .err{color:var(--er);font-size:13px;min-height:18px}
+.quick{display:grid;grid-template-columns:1fr 170px 150px 120px auto auto;gap:8px;background:var(--bg2);border:1px solid var(--line);border-radius:var(--rl);padding:12px;margin-bottom:20px}
+@media(max-width:900px){.quick{grid-template-columns:1fr 1fr}.quick>*:first-child{grid-column:1/-1}}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);margin-bottom:16px;overflow-x:auto}
+.tab{background:none;border:none;border-bottom:2px solid transparent;padding:12px 14px;color:var(--tx2);font-weight:600;cursor:pointer;white-space:nowrap;transition:color .2s}
+.tab:hover{color:#fff}
+.tab.on{color:#fff;border-bottom-color:var(--ac)}
+.toolbar{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.toolbar input{flex:1;min-width:200px}
+.note{font-size:13px;color:var(--tx2);margin-bottom:12px}
+.board{display:grid;grid-template-columns:repeat(4,minmax(200px,1fr));gap:12px;align-items:start}
+@media(max-width:900px){.board{grid-template-columns:1fr 1fr}}
+@media(max-width:560px){.board{grid-template-columns:1fr}}
+.col{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rl);padding:12px;min-height:220px;transition:border-color .2s}
+.col.over{border-color:var(--ac)}
+.col-h{display:flex;justify-content:space-between;font-size:12px;font-weight:600;color:var(--tx2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.05em}
+.task{background:var(--bg3);border:1px solid var(--line);border-radius:var(--r);padding:12px;margin-bottom:8px;cursor:pointer;transition:border-color .2s,transform .2s}
+.task:hover{border-color:#333;transform:translateY(-2px)}
+.task.late{border-left:3px solid var(--er)}
+.task h4{font-size:15px;font-weight:600;margin:6px 0}
+.meta{display:flex;gap:8px;flex-wrap:wrap;font-size:12px;color:var(--tx2)}
+.red{color:var(--er)!important;font-weight:600}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.prio{font-size:11px;font-weight:700;padding:2px 8px;border-radius:999px;text-transform:uppercase;letter-spacing:.04em}
+.p-alta{background:rgba(239,68,68,.15);color:#f87171}
+.p-media{background:rgba(245,158,11,.15);color:#fbbf24}
+.p-baja{background:rgba(34,197,94,.15);color:#4ade80}
+.tag{font-size:11px;color:var(--tx2);border:1px solid var(--line);padding:2px 8px;border-radius:999px}
+.panel{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rl);overflow:auto}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th{text-align:left;font-size:12px;color:var(--tx3);text-transform:uppercase;letter-spacing:.05em;padding:12px 14px;border-bottom:1px solid var(--line);font-weight:600;white-space:nowrap}
+td{padding:12px 14px;border-bottom:1px solid var(--line);color:#e5e5e5;vertical-align:middle}
+tr.click{cursor:pointer}
+tr.click:hover td{background:var(--bg3)}
+.sec{margin-bottom:28px}
+.sec-h{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;gap:12px;flex-wrap:wrap}
+.sec-h h3{font-size:18px;font-weight:700}
+.tree ul{list-style:none;padding-left:22px;border-left:1px solid var(--line);margin-left:12px}
+.tree>ul{border-left:none;margin-left:0;padding-left:0}
+.tree li{padding:4px 0}
+.node{display:inline-flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+.node span{font-size:12px;color:var(--tx2)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px;margin-bottom:24px}
+.card{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rl);padding:20px}
+.kpi b{display:block;font-size:36px;font-weight:900;letter-spacing:-.01em}
+.kpi span{font-size:13px;color:var(--tx2)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:800px){.grid2{grid-template-columns:1fr}}
+.bar{height:8px;background:var(--bg3);border-radius:999px;overflow:hidden;margin:6px 0 4px}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#3b82f6,#6366f1);border-radius:999px}
+.small{font-size:12px;color:var(--tx2)}
+.line{margin-bottom:12px}
+.line-h{display:flex;justify-content:space-between;font-size:14px}
+.weeks{display:flex;align-items:flex-end;gap:10px;height:180px;padding-top:10px}
+.wk{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:11px;color:var(--tx2);gap:4px}
+.wbar{width:100%;background:linear-gradient(180deg,#3b82f6,#6366f1);border-radius:6px 6px 0 0;min-height:2px}
+.empty{text-align:center;padding:56px 24px;color:var(--tx2);border:1px dashed #333;border-radius:var(--rl)}
+.empty h2{color:#fff;font-size:24px;margin:12px 0 8px}
+.modal-bg{position:fixed;inset:0;background:rgba(0,0,0,.7);backdrop-filter:blur(4px);display:flex;align-items:flex-start;justify-content:center;padding:5vh 16px;z-index:50;overflow:auto}
+.modal{background:var(--bg2);border:1px solid var(--line);border-radius:var(--rl);width:100%;max-width:640px;padding:24px}
+.modal h2{font-size:22px;margin-bottom:16px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.fields .full{grid-column:1/-1}
+.fields label{display:flex;flex-direction:column;gap:6px;font-size:12px;color:var(--tx2);font-weight:600;text-transform:uppercase;letter-spacing:.04em}
+.fields textarea{min-height:80px;resize:vertical;text-transform:none;font-weight:400;letter-spacing:0;font-size:14px}
+.log{margin-top:20px;border-top:1px solid var(--line);padding-top:16px}
+.log h3{font-size:15px;margin-bottom:10px}
+.log-item{font-size:13px;color:var(--tx2);padding:8px 0;border-bottom:1px solid #1a1a1a}
+.log-item b{color:#fff;font-weight:500}
+.actions{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:20px;flex-wrap:wrap}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;color:#000;padding:10px 18px;border-radius:999px;font-weight:600;font-size:14px;z-index:60;max-width:90vw}
+@media(max-width:600px){.fields{grid-template-columns:1fr}.nav{padding:12px 16px;height:auto}main{padding:20px 16px 48px}}
+</style>
+</head>
+<body>
+
+<!-- Acceso: correo + contraseña -->
+<section class="login" id="login" hidden>
+  <span class="eyebrow">DREAM TEAM</span>
+  <h1>Entrar</h1>
+  <p id="login-msg">Usa tu correo del equipo. La primera vez, la contraseña que escribas queda como tuya (mínimo 8 caracteres).</p>
+  <form id="login-form">
+    <input id="login-email" type="email" placeholder="tu@correo.com" autocomplete="username" required>
+    <input id="login-pass" type="password" placeholder="Contraseña" autocomplete="current-password" minlength="8" required>
+    <div class="err" id="login-err"></div>
+    <button class="btn primary" type="submit" id="login-btn">Entrar</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+  <nav class="nav">
+    <div class="nav-left">
+      <img class="logo" alt="Makers" src="https://hebbkx1anhila5yf.public.blob.vercel-storage.com/makers%20logo%20sin%20fondo-jvNxpphOziJgTPMZw252yuXZwm5pLD.png">
+      <span class="nav-title">DREAM TEAM</span>
+    </div>
+    <div class="nav-right">
+      <span class="who" id="who"></span>
+      <button class="btn sm" data-action="members">Equipo</button>
+      <button class="btn sm" data-action="export">Exportar</button>
+      <button class="btn sm" data-action="sign-out">Salir</button>
+    </div>
+  </nav>
+
+  <main>
+    <section class="quick">
+      <input id="q-title" placeholder="Nueva tarea… (Enter para asignar · tecla N para foco)" autocomplete="off">
+      <select id="q-assignee"></select>
+      <input type="date" id="q-due" title="Fecha límite">
+      <select id="q-priority" title="Prioridad">
+        <option value="media">Media</option>
+        <option value="alta">Alta</option>
+        <option value="baja">Baja</option>
+      </select>
+      <button class="btn primary" data-action="quick-add">Asignar →</button>
+      <button class="btn sm" data-action="new-task" title="Crear con descripción y área">Detalles</button>
+    </section>
+
+    <nav class="tabs">
+      <button class="tab on" data-tab="board">Tablero</button>
+      <button class="tab" data-tab="list">Lista</button>
+      <button class="tab" data-tab="team">Equipo</button>
+      <button class="tab" data-tab="stats">Analíticas</button>
+    </nav>
+
+    <div class="toolbar" id="toolbar"></div>
+    <div id="view"></div>
+  </main>
+</div>
+
+<div class="modal-bg" id="modal" hidden>
+  <div class="modal" id="modal-body"></div>
+</div>
+
+<script>
+/* ======== CONFIGURACIÓN ========
+   Pega la Project URL y la publishable key (sb_publishable_…) de tu proyecto de Supabase.
+   Nunca pongas aquí la secret/service_role key. */
+const SUPABASE_URL = 'https://REEMPLAZAR.supabase.co';
+const SUPABASE_KEY = 'REEMPLAZAR';
+
+const STATUS = [['todo','Por hacer'],['doing','En curso'],['review','En revisión'],['done','Hecho']];
+const PRIO = {alta:'Alta', media:'Media', baja:'Baja'};
+const MIN_PASSWORD = 8;
+let sb = null;
+let S = {me:'', myEmail:'', members:[], tasks:[]};
+const ui = {tab:'board', scope:'all', q:''};
+
+/* ---------- utilidades ---------- */
+const dayStr = (off=0) => { const d = new Date(); d.setDate(d.getDate()+off); return d.toISOString().slice(0,10); };
+const today = () => dayStr(0);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const mem = id => S.members.find(m => m.id === id);
+const nameOf = id => mem(id)?.name || '—';
+const label = id => STATUS.find(s => s[0] === id)?.[1] || id;
+const overdue = t => !!(t.status !== 'done' && t.due && t.due < today());
+const pct = (a,b) => b ? Math.round(a/b*100) : 0;
+const fmt = iso => iso ? new Date(iso).toLocaleString('es',{dateStyle:'medium',timeStyle:'short'}) : '';
+const bar = p => `<div class="bar"><i style="width:${p}%"></i></div>`;
+function toast(msg){
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2800);
+}
+function teamIds(mid){
+  const out = new Set([mid]);
+  let added = true;
+  while (added){
+    added = false;
+    for (const m of S.members) if (m.managerId && out.has(m.managerId) && !out.has(m.id)){ out.add(m.id); added = true; }
+  }
+  return out;
+}
+function scopeTasks(){
+  if (ui.scope !== 'all' && !S.me) return [];
+  let l = S.tasks;
+  if (ui.scope === 'mine') l = l.filter(t => t.assigneeId === S.me);
+  else if (ui.scope === 'team'){ const ids = teamIds(S.me); l = l.filter(t => ids.has(t.assigneeId)); }
+  else if (ui.scope === 'delegated') l = l.filter(t => t.creatorId === S.me);
+  if (ui.q){
+    const q = ui.q.toLowerCase();
+    l = l.filter(t => (t.title + ' ' + (t.desc||'') + ' ' + (t.area||'')).toLowerCase().includes(q));
+  }
+  return l;
+}
+function sortTasks(l){
+  const pr = {alta:0, media:1, baja:2};
+  const d = t => t.due || '9999-12-31';
+  return [...l].sort((a,b) =>
+    (a.status==='done') - (b.status==='done') ||
+    (overdue(b) - overdue(a)) ||
+    (d(a) < d(b) ? -1 : d(a) > d(b) ? 1 : 0) ||
+    (pr[a.priority] - pr[b.priority]));
+}
+
+/* ---------- acceso ---------- */
+function showLogin(msg){
+  document.getElementById('app').hidden = true;
+  document.getElementById('login').hidden = false;
+  document.getElementById('login-pass').value = '';
+  if (msg) document.getElementById('login-err').textContent = msg;
+}
+function showApp(){
+  document.getElementById('login').hidden = true;
+  document.getElementById('app').hidden = false;
+  document.getElementById('who').textContent = S.myEmail;
+}
+async function login(e){
+  e.preventDefault();
+  const email = document.getElementById('login-email').value.trim().toLowerCase();
+  const password = document.getElementById('login-pass').value;
+  const err = document.getElementById('login-err');
+  const btn = document.getElementById('login-btn');
+  err.textContent = '';
+  if (password.length < MIN_PASSWORD){ err.textContent = `Mínimo ${MIN_PASSWORD} caracteres`; return; }
+  btn.disabled = true;
+  try {
+    let {error} = await sb.auth.signInWithPassword({email, password});
+    if (error){
+      // Primera vez: la cuenta no existe todavía, la creamos con esta contraseña.
+      const up = await sb.auth.signUp({email, password});
+      if (up.error){
+        err.textContent = 'Correo o contraseña incorrectos';
+      } else if (!up.data.session){
+        err.textContent = 'Cuenta creada. Si pide confirmar el correo, desactiva "Confirm email" en Supabase (ver guía).';
+      }
+    }
+  } finally {
+    btn.disabled = false;
+  }
+}
+async function signOut(){ await sb.auth.signOut(); }
+
+/* ---------- carga de datos (RLS filtra por miembro) ---------- */
+async function loadAll(){
+  const [m, t, l] = await Promise.all([
+    sb.from('tm_members').select('*').order('name'),
+    sb.from('tm_tasks').select('*').order('created_at', {ascending:false}),
+    sb.from('tm_task_logs').select('*').order('created_at')
+  ]);
+  const err = m.error || t.error || l.error;
+  if (err){ toast('Error al cargar: ' + err.message); return; }
+  S.members = m.data.map(x => ({id:x.id, name:x.name, role:x.role, managerId:x.manager_id, email:x.email}));
+  S.me = S.members.find(x => x.email === S.myEmail)?.id || '';
+  S.tasks = t.data.map(x => ({
+    id:x.id, title:x.title, desc:x.description, assigneeId:x.assignee_id || '', creatorId:x.creator_id || '',
+    status:x.status, priority:x.priority, area:x.area, due:x.due_date || '', doneAt:x.done_at, createdAt:x.created_at, log:[]
+  }));
+  const byTask = Object.fromEntries(S.tasks.map(x => [x.id, x]));
+  l.data.forEach(x => { if (byTask[x.task_id]) byTask[x.task_id].log.push({at:x.created_at, by:nameOf(x.author_id), text:x.body}); });
+  render();
+}
+async function act(fn){
+  try { await fn(); await loadAll(); }
+  catch (e){ toast('Error: ' + (e.message || e)); }
+}
+async function addLogRows(taskId, texts){
+  if (!texts.length) return;
+  const rows = texts.map(body => ({task_id:taskId, author_id:S.me || null, body}));
+  const {error} = await sb.from('tm_task_logs').insert(rows);
+  if (error) throw error;
+}
+function statusPatch(t, st){
+  const now = new Date().toISOString();
+  return {status:st, done_at: st === 'done' ? (t.doneAt || now) : null};
+}
+async function createTask(o){
+  const {data, error} = await sb.from('tm_tasks').insert({
+    title:o.title, description:o.desc || '', assignee_id:o.assigneeId || null, creator_id:S.me || null,
+    status:o.status || 'todo', priority:o.priority || 'media', area:o.area || '', due_date:o.due || null,
+    done_at: o.status === 'done' ? new Date().toISOString() : null
+  }).select('id').single();
+  if (error) throw error;
+  await addLogRows(data.id, ['Tarea creada']);
+}
+async function updateTask(id, patch, logTexts){
+  const {error} = await sb.from('tm_tasks').update(patch).eq('id', id);
+  if (error) throw error;
+  await addLogRows(id, logTexts);
+}
+
+/* ---------- render base ---------- */
+function render(){ renderSelects(); renderTabs(); renderView(); }
+function renderTabs(){ document.querySelectorAll('.tab').forEach(b => b.classList.toggle('on', b.dataset.tab === ui.tab)); }
+function renderToolbar(){
+  const el = document.getElementById('toolbar');
+  if (ui.tab === 'board' || ui.tab === 'list'){
+    el.innerHTML = `<select id="scope">
+        <option value="all">Todas las tareas</option>
+        <option value="mine">Asignadas a mí</option>
+        <option value="team">Mi equipo (incluye subordinados)</option>
+        <option value="delegated">Las que he delegado</option>
+      </select>
+      <input id="search" placeholder="Buscar por título, descripción o área…" value="${esc(ui.q)}">`;
+    document.getElementById('scope').value = ui.scope;
+  } else el.innerHTML = '';
+}
+function renderSelects(){
+  const opts = S.members.map(m => `<option value="${m.id}">${esc(m.name)}${m.role ? ' · '+esc(m.role) : ''}</option>`).join('');
+  const qa = document.getElementById('q-assignee');
+  const prev = qa.value;
+  qa.innerHTML = '<option value="">Sin asignar</option>' + opts;
+  qa.value = prev;
+}
+function renderView(){
+  const v = document.getElementById('view');
+  if (!S.me){ v.innerHTML = notMember(); return; }
+  ({board:renderBoard, list:renderList, team:renderTeam, stats:renderStats})[ui.tab](v);
+}
+function notMember(){
+  return `<div class="empty">
+    <span class="eyebrow">Sin acceso</span>
+    <h2>${esc(S.myEmail)} no está en el equipo</h2>
+    <p class="note">Pide a dirección que agregue tu correo en "Equipo".</p>
+  </div>`;
+}
+
+/* ---------- tablero ---------- */
+function cardHTML(t){
+  return `<article class="task ${overdue(t)?'late':''}" draggable="true" data-action="open-task" data-id="${t.id}">
+    <div class="row"><span class="prio p-${t.priority}">${PRIO[t.priority]}</span>${t.area?`<span class="tag">${esc(t.area)}</span>`:''}</div>
+    <h4>${esc(t.title)}</h4>
+    <div class="meta"><span>${esc(nameOf(t.assigneeId))}</span>${t.due?`<span class="${overdue(t)?'red':''}">Vence ${t.due}</span>`:''}</div>
+    <div class="meta small" style="margin-top:4px">Asignó: ${esc(nameOf(t.creatorId))}</div>
+  </article>`;
+}
+function renderBoard(v){
+  const note = (ui.scope !== 'all' && !S.me) ? `<p class="note">Elige una vista válida: tu cuenta debe estar en el equipo.</p>` : '';
+  const list = sortTasks(scopeTasks());
+  v.innerHTML = note + `<div class="board">` + STATUS.map(([id,l]) => {
+    const items = list.filter(t => t.status === id);
+    return `<div class="col" data-drop="${id}">
+      <div class="col-h"><span>${l}</span><span>${items.length}</span></div>
+      ${items.map(cardHTML).join('') || '<p class="note">Sin tareas</p>'}
+    </div>`;
+  }).join('') + `</div>`;
+}
+
+/* ---------- lista ---------- */
+function renderList(v){
+  const list = sortTasks(scopeTasks());
+  if (!list.length){ v.innerHTML = `<div class="empty"><p>No hay tareas en esta vista.</p></div>`; return; }
+  v.innerHTML = `<div class="panel"><table>
+    <thead><tr><th>Tarea</th><th>Responsable</th><th>Asignó</th><th>Prioridad</th><th>Estado</th><th>Vence</th></tr></thead>
+    <tbody>${list.map(t => `<tr class="click" data-action="open-task" data-id="${t.id}">
+      <td><b>${esc(t.title)}</b>${t.area?` <span class="tag">${esc(t.area)}</span>`:''}</td>
+      <td>${esc(nameOf(t.assigneeId))}</td>
+      <td>${esc(nameOf(t.creatorId))}</td>
+      <td><span class="prio p-${t.priority}">${PRIO[t.priority]}</span></td>
+      <td>${label(t.status)}</td>
+      <td class="${overdue(t)?'red':''}">${t.due || '—'}</td>
+    </tr>`).join('')}</tbody></table></div>`;
+}
+
+/* ---------- equipo ---------- */
+function renderTeam(v){
+  const T = S.tasks;
+  const tree = (pid, seen) => {
+    const kids = S.members.filter(m => pid ? m.managerId === pid : (!m.managerId || !mem(m.managerId)))
+                          .filter(m => !seen.has(m.id));
+    kids.forEach(k => seen.add(k.id));
+    return kids.length ? `<ul>${kids.map(k => `<li><div class="node"><b>${esc(k.name)}</b><span>${esc(k.role||'Sin puesto')}</span></div>${tree(k.id, seen)}</li>`).join('')}</ul>` : '';
+  };
+  const rows = S.members.map(m => {
+    const a = T.filter(t => t.assigneeId === m.id);
+    const open = a.filter(t => t.status !== 'done').length;
+    const late = a.filter(overdue).length;
+    const d = a.filter(t => t.status === 'done').length;
+    const subs = teamIds(m.id).size - 1;
+    return `<tr>
+      <td><b>${esc(m.name)}</b><div class="small">${esc(m.email)}</div></td>
+      <td>${esc(m.role||'—')}</td>
+      <td>${m.managerId ? esc(nameOf(m.managerId)) : '<span class="small">Dirección</span>'}</td>
+      <td>${subs}</td>
+      <td>${open}</td>
+      <td class="${late?'red':''}">${late}</td>
+      <td>${pct(d,a.length)}% <span class="small">(${d}/${a.length})</span></td>
+      <td><button class="btn sm danger" data-action="remove-member" data-id="${m.id}">Quitar</button></td>
+    </tr>`;
+  }).join('');
+  v.innerHTML = `
+    <div class="sec"><div class="sec-h"><h3>Organigrama</h3>
+      <button class="btn primary sm" data-action="members">+ Añadir miembro</button></div>
+      <div class="card tree">${tree(null, new Set()) || '<p class="note">Sin estructura aún.</p>'}</div>
+    </div>
+    <div class="sec"><div class="sec-h"><h3>Puestos y cumplimiento</h3></div>
+      <div class="panel"><table>
+        <thead><tr><th>Nombre</th><th>Puesto</th><th>Reporta a</th><th>Subordinados</th><th>Abiertas</th><th>Vencidas</th><th>Cumplimiento</th><th></th></tr></thead>
+        <tbody>${rows}</tbody></table></div>
+    </div>`;
+}
+
+/* ---------- analíticas ---------- */
+function renderStats(v){
+  const T = S.tasks;
+  if (!T.length){ v.innerHTML = `<div class="empty"><h2>Sin datos todavía</h2><p class="note">Las analíticas aparecen cuando el equipo tenga tareas.</p></div>`; return; }
+  const done = T.filter(t => t.status === 'done');
+  const late = T.filter(overdue);
+  const withDate = done.filter(t => t.doneAt);
+  const ontime = withDate.filter(t => !t.due || t.doneAt.slice(0,10) <= t.due);
+  const weeks = [];
+  for (let i = 7; i >= 0; i--){
+    const end = dayStr(-i*7), start = dayStr(-i*7-6);
+    const n = withDate.filter(t => { const d = t.doneAt.slice(0,10); return d >= start && d <= end; }).length;
+    weeks.push({label:start.slice(5), n});
+  }
+  const max = Math.max(1, ...weeks.map(w => w.n));
+  const areas = {};
+  T.forEach(t => { const k = t.area || 'Sin área'; (areas[k] = areas[k] || []).push(t); });
+
+  v.innerHTML = `
+    <div class="kpis">
+      <div class="card kpi"><span>Tareas totales</span><b>${T.length}</b></div>
+      <div class="card kpi"><span>Cumplimiento</span><b>${pct(done.length,T.length)}%</b></div>
+      <div class="card kpi"><span>Vencidas abiertas</span><b class="${late.length?'red':''}">${late.length}</b></div>
+      <div class="card kpi"><span>Entregadas a tiempo</span><b>${withDate.length ? pct(ontime.length,withDate.length)+'%' : '—'}</b></div>
+    </div>
+
+    <div class="grid2">
+      <div class="card sec"><h3 style="font-size:16px;margin-bottom:12px">Por estado</h3>
+        ${STATUS.map(([id,l]) => { const n = T.filter(t => t.status===id).length;
+          return `<div class="line"><div class="line-h"><span>${l}</span><span class="small">${n}</span></div>${bar(pct(n,T.length))}</div>`; }).join('')}
+      </div>
+      <div class="card sec"><h3 style="font-size:16px;margin-bottom:12px">Entregas por semana (últimas 8)</h3>
+        <div class="weeks">${weeks.map(w => `<div class="wk"><b style="color:#fff">${w.n}</b><div class="wbar" style="height:${Math.max(2,w.n/max*130)}px"></div><span>${w.label}</span></div>`).join('')}</div>
+      </div>
+    </div>
+
+    <div class="grid2" style="margin-top:12px">
+      <div class="card sec"><h3 style="font-size:16px;margin-bottom:12px">Cumplimiento por persona</h3>
+        ${S.members.map(m => {
+          const a = T.filter(t => t.assigneeId===m.id), d = a.filter(t => t.status==='done');
+          const ids = teamIds(m.id), ta = T.filter(t => ids.has(t.assigneeId)), td = ta.filter(t => t.status==='done');
+          return `<div class="line"><div class="line-h"><span>${esc(m.name)} <span class="small">${esc(m.role||'')}</span></span><span class="small">${d.length}/${a.length} · ${pct(d.length,a.length)}%</span></div>${bar(pct(d.length,a.length))}
+            ${ids.size>1?`<div class="small">Equipo completo (incl. subordinados): ${td.length}/${ta.length} · ${pct(td.length,ta.length)}%</div>`:''}</div>`;
+        }).join('') || '<p class="note">Sin miembros.</p>'}
+      </div>
+      <div class="card sec"><h3 style="font-size:16px;margin-bottom:12px">Por área</h3>
+        ${Object.entries(areas).map(([k, l]) => { const d = l.filter(t => t.status==='done').length;
+          return `<div class="line"><div class="line-h"><span>${esc(k)}</span><span class="small">${d}/${l.length} · ${pct(d,l.length)}%</span></div>${bar(pct(d,l.length))}</div>`; }).join('')}
+      </div>
+    </div>`;
+}
+
+/* ---------- modal: tarea ---------- */
+function openModal(html){ document.getElementById('modal-body').innerHTML = html; document.getElementById('modal').hidden = false; }
+function closeModal(){ document.getElementById('modal').hidden = true; }
+function taskForm(t){
+  const isNew = !t;
+  t = t || {title:'', desc:'', assigneeId:'', priority:'media', status:'todo', due:'', area:''};
+  const opt = (arr, sel) => arr.map(([v,l]) => `<option value="${v}" ${v===sel?'selected':''}>${esc(l)}</option>`).join('');
+  const memOpts = `<option value="">Sin asignar</option>` + S.members.map(m =>
+    `<option value="${m.id}" ${m.id===t.assigneeId?'selected':''}>${esc(m.name)}${m.role?' · '+esc(m.role):''}</option>`).join('');
+  return `<h2>${isNew ? 'Nueva tarea' : 'Tarea'}</h2>
+    <div class="fields">
+      <label class="full">Título<input data-f="title" value="${esc(t.title)}"></label>
+      <label class="full">Descripción<textarea data-f="desc">${esc(t.desc)}</textarea></label>
+      <label>Responsable<select data-f="assigneeId">${memOpts}</select></label>
+      <label>Área<input data-f="area" value="${esc(t.area)}" placeholder="Ej. Marketing"></label>
+      <label>Estado<select data-f="status">${opt(STATUS, t.status)}</select></label>
+      <label>Prioridad<select data-f="priority">${opt(Object.entries(PRIO), t.priority)}</select></label>
+      <label class="full">Fecha límite<input type="date" data-f="due" value="${t.due||''}"></label>
+    </div>
+    ${!isNew ? `<p class="note" style="margin-top:12px">Asignada por ${esc(nameOf(t.creatorId))} · creada ${fmt(t.createdAt)}</p>` : ''}
+    <div class="actions">
+      <div>${!isNew ? `<button class="btn danger sm" data-action="delete-task" data-id="${t.id}">Eliminar</button>` : ''}</div>
+      <div class="row">
+        <button class="btn sm" data-action="close">Cancelar</button>
+        <button class="btn primary sm" data-action="save-task" data-id="${isNew ? '' : t.id}">${isNew ? 'Crear tarea' : 'Guardar cambios'}</button>
+      </div>
+    </div>`;
+}
+function openNewTask(){ openModal(taskForm(null)); }
+function openTask(id){
+  const t = S.tasks.find(x => x.id === id);
+  if (!t) return;
+  const log = (t.log||[]).slice().reverse().map(l =>
+    `<div class="log-item"><b>${esc(l.by||'')}</b> · ${fmt(l.at)}<br>${esc(l.text)}</div>`).join('');
+  openModal(taskForm(t) + `<div class="log">
+    <h3>Seguimiento</h3>
+    <div class="row"><input id="note" placeholder="Agregar avance o nota…" style="flex:1"><button class="btn sm primary" data-action="add-note" data-id="${id}">Agregar</button></div>
+    <div style="margin-top:8px">${log || '<p class="note">Sin movimientos aún.</p>'}</div>
+  </div>`);
+}
+async function saveTask(id){
+  const root = document.getElementById('modal-body');
+  const f = k => root.querySelector(`[data-f="${k}"]`).value;
+  const title = f('title').trim();
+  if (!title) return toast('Escribe un título');
+  if (!id){
+    await act(() => createTask({title, desc:f('desc'), assigneeId:f('assigneeId'), status:f('status'),
+                                priority:f('priority'), due:f('due'), area:f('area')}));
+    closeModal(); toast('Tarea creada');
+    return;
+  }
+  const t = S.tasks.find(x => x.id === id);
+  if (!t) return;
+  const patch = {title, description:f('desc'), assignee_id:f('assigneeId') || null,
+                 area:f('area'), priority:f('priority'), due_date:f('due') || null};
+  const logs = [];
+  if (f('assigneeId') !== t.assigneeId) logs.push(`Responsable: ${nameOf(f('assigneeId'))}`);
+  if (f('status') !== t.status){
+    Object.assign(patch, statusPatch(t, f('status')));
+    logs.push(`Estado: ${label(t.status)} → ${label(f('status'))}`);
+  }
+  await act(() => updateTask(id, patch, logs));
+  closeModal(); toast('Guardado');
+}
+async function addNote(id){
+  const txt = document.getElementById('note').value.trim();
+  if (!txt) return;
+  await act(() => addLogRows(id, [txt]));
+  openTask(id);
+}
+async function deleteTask(id){
+  if (!confirm('¿Eliminar esta tarea? No se puede deshacer.')) return;
+  await act(async () => {
+    const {error} = await sb.from('tm_tasks').delete().eq('id', id);
+    if (error) throw error;
+  });
+  closeModal(); toast('Tarea eliminada');
+}
+async function quickAdd(){
+  const el = document.getElementById('q-title');
+  const title = el.value.trim();
+  if (!title) return el.focus();
+  if (!S.members.length) return toast('Primero agrega un miembro del equipo');
+  await act(() => createTask({
+    title,
+    assigneeId: document.getElementById('q-assignee').value,
+    priority: document.getElementById('q-priority').value,
+    due: document.getElementById('q-due').value
+  }));
+  el.value = '';
+  toast('Tarea asignada');
+}
+
+/* ---------- modal: equipo ---------- */
+function openMembers(){
+  const opts = S.members.map(m => `<option value="${m.id}">${esc(m.name)}</option>`).join('');
+  openModal(`<h2>Equipo y puestos</h2>
+    <p class="note">Agrega el correo de cada persona: así podrá entrar y ver sus tareas. Define a quién reporta para armar el organigrama.</p>
+    <div class="fields">
+      <label>Nombre<input data-m="name" placeholder="Nombre completo"></label>
+      <label>Correo<input data-m="email" type="email" placeholder="correo@ejemplo.com"></label>
+      <label>Puesto<input data-m="role" placeholder="Ej. Coordinadora de marketing"></label>
+      <label>Reporta a<select data-m="managerId"><option value="">Nadie (dirección)</option>${opts}</select></label>
+    </div>
+    <div class="actions"><span></span><button class="btn primary sm" data-action="add-member-save">Añadir</button></div>
+    <div class="log"><h3>Miembros (${S.members.length})</h3>
+      ${S.members.map(m => `<div class="log-item row" style="justify-content:space-between">
+        <span><b>${esc(m.name)}</b> · ${esc(m.email)} · ${esc(m.role||'Sin puesto')} · reporta a ${m.managerId ? esc(nameOf(m.managerId)) : 'dirección'}</span>
+        <button class="btn sm danger" data-action="remove-member" data-id="${m.id}">Quitar</button></div>`).join('') || '<p class="note">Aún no hay miembros.</p>'}
+    </div>
+    <div class="actions"><span></span><button class="btn sm" data-action="close">Cerrar</button></div>`);
+}
+async function addMemberSave(){
+  const root = document.getElementById('modal-body');
+  const g = k => root.querySelector(`[data-m="${k}"]`).value.trim();
+  const name = g('name'), email = g('email').toLowerCase();
+  if (!name || !email) return toast('Nombre y correo son obligatorios');
+  await act(async () => {
+    const {error} = await sb.from('tm_members').insert({name, email, role:g('role'), manager_id:g('managerId') || null});
+    if (error) throw error;
+  });
+  openMembers();
+  toast('Miembro añadido');
+}
+async function removeMember(id){
+  const m = mem(id);
+  if (!m || !confirm(`¿Quitar a ${m.name}? Sus tareas quedarán sin responsable.`)) return;
+  await act(async () => {
+    const {error} = await sb.from('tm_members').delete().eq('id', id);
+    if (error) throw error;
+  });
+  if (!document.getElementById('modal').hidden) openMembers();
+  toast('Miembro quitado');
+}
+
+/* ---------- exportar ---------- */
+function exportData(){
+  const blob = new Blob([JSON.stringify(S, null, 2)], {type:'application/json'});
+  const link = document.createElement('a');
+  link.href = URL.createObjectURL(blob);
+  link.download = `dream-team-${today()}.json`;
+  link.click();
+}
+
+/* ---------- eventos ---------- */
+const A = {
+  'sign-out': signOut,
+  'quick-add': quickAdd,
+  'new-task': openNewTask,
+  'open-task': el => openTask(el.dataset.id),
+  'close': closeModal,
+  'save-task': el => saveTask(el.dataset.id),
+  'delete-task': el => deleteTask(el.dataset.id),
+  'add-note': el => addNote(el.dataset.id),
+  'members': openMembers,
+  'add-member-save': addMemberSave,
+  'remove-member': el => removeMember(el.dataset.id),
+  'export': exportData
+};
+document.addEventListener('click', e => {
+  const tab = e.target.closest('[data-tab]');
+  if (tab){ ui.tab = tab.dataset.tab; renderToolbar(); render(); return; }
+  const el = e.target.closest('[data-action]');
+  if (el && A[el.dataset.action]) A[el.dataset.action](el);
+});
+document.getElementById('login-form').addEventListener('submit', login);
+document.addEventListener('change', e => {
+  if (e.target.id === 'scope'){ ui.scope = e.target.value; renderView(); }
+});
+document.addEventListener('input', e => {
+  if (e.target.id === 'search'){ ui.q = e.target.value; renderView(); }
+});
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') closeModal();
+  if (e.target.id === 'q-title' && e.key === 'Enter') quickAdd();
+  if (e.target.id === 'note' && e.key === 'Enter') { const b = document.querySelector('[data-action="add-note"]'); if (b) b.click(); }
+  const typing = /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName);
+  if (e.key === 'n' && !typing && document.getElementById('modal').hidden && !document.getElementById('app').hidden){
+    e.preventDefault(); document.getElementById('q-title').focus();
+  }
+});
+document.getElementById('modal').addEventListener('click', e => { if (e.target.id === 'modal') closeModal(); });
+
+// Arrastrar tarjetas entre columnas para cambiar estado
+document.addEventListener('dragstart', e => {
+  const c = e.target.closest('.task');
+  if (c){ e.dataTransfer.setData('text/plain', c.dataset.id); e.dataTransfer.effectAllowed = 'move'; }
+});
+document.addEventListener('dragover', e => {
+  const col = e.target.closest('[data-drop]');
+  if (col){ e.preventDefault(); col.classList.add('over'); }
+});
+document.addEventListener('dragleave', e => {
+  const col = e.target.closest('[data-drop]');
+  if (col && !col.contains(e.relatedTarget)) col.classList.remove('over');
+});
+document.addEventListener('drop', async e => {
+  const col = e.target.closest('[data-drop]');
+  if (!col) return;
+  e.preventDefault();
+  col.classList.remove('over');
+  const t = S.tasks.find(x => x.id === e.dataTransfer.getData('text/plain'));
+  if (t && t.status !== col.dataset.drop){
+    const st = col.dataset.drop;
+    await act(() => updateTask(t.id, statusPatch(t, st), [`Estado: ${label(t.status)} → ${label(st)}`]));
+  }
+});
+
+/* ---------- arranque ---------- */
+async function start(){
+  if (SUPABASE_URL.includes('REEMPLAZAR') || SUPABASE_KEY === 'REEMPLAZAR'){
+    showLogin('Falta configurar Supabase: pega SUPABASE_URL y SUPABASE_KEY al inicio de index.html.');
+    document.getElementById('login-form').querySelectorAll('input,button').forEach(el => el.disabled = true);
+    return;
+  }
+  sb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+  sb.auth.onAuthStateChange(async (_event, session) => {
+    if (session){
+      S.myEmail = (session.user.email || '').toLowerCase();
+      showApp();
+      await loadAll();
+    } else {
+      showLogin();
+    }
+  });
+}
+
+renderToolbar();
+start();
+</script>
+</body>
+</html>
